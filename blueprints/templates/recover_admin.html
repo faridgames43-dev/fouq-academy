@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}استعادة المدير العام{% endblock %}
+{% block guest_content %}
+<div class="auth-page">
+  <div class="auth-card">
+    <h1>استعادة حساب المدير العام</h1>
+    {% if done %}
+      <div style="background:#e8f8ee;padding:12px;border-radius:10px;margin:14px 0;">✅ تم تعيين كلمة المرور الجديدة.</div>
+      <a class="btn btn-primary btn-block" href="/login">تسجيل الدخول</a>
+    {% else %}
+      {% if error %}<div class="error-msg">{{ error }}</div>{% endif %}
+      <form method="post" autocomplete="off">
+        <div class="field"><label>بريد المدير العام</label><input type="email" name="email" value="superadmin@fouq.sa" required></div>
+        <div class="field"><label>مفتاح الاستعادة (ADMIN_RECOVERY_KEY)</label><input type="password" name="key" required></div>
+        <div class="field"><label>كلمة المرور الجديدة (8 أحرف على الأقل)</label><input type="password" name="new_password" minlength="8" required></div>
+        <button class="btn btn-primary btn-block" type="submit">تعيين</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
