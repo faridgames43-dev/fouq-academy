@@ -71,7 +71,7 @@ def reset_password(conn, user_id, admin_user_id):
     if not user:
         raise AccountError("الحساب غير موجود")
     new_password = generate_password()
-    ex(conn, "UPDATE users SET password_hash=?, must_reset_password=0 WHERE id=?",
+    ex(conn, "UPDATE users SET password_hash=?, must_reset_password=1 WHERE id=?",
        (hash_password(new_password), user_id))
     audit_log(conn, admin_user_id, "RESET_PASSWORD", "users", user_id, reason="إعادة تعيين كلمة المرور")
     return new_password
