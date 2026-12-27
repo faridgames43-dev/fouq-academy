@@ -34,9 +34,62 @@ def hub():
     parents = q(conn, "SELECT * FROM parents ORDER BY name")
     staff = q(conn, "SELECT * FROM users WHERE role IN ('SUPER_ADMIN','PROJECT_MANAGER','BRANCH_MANAGER','SUPERVISOR') ORDER BY role, name")
     can_manage_users = g.user["role"] in ("SUPER_ADMIN", "PROJECT_MANAGER")
+    from business.password_reset import pending_count
+    pending_resets = pending_count(conn)
     conn.close()
-    return render_template("accounts_hub.html", branches=branches, parents=parents, staff=staff,
+    return render_template("accounts_hub.html", pending_resets=pending_resets, branches=branches, parents=parents, staff=staff,
                             can_manage_users=can_manage_users, staff_role_labels=STAFF_ROLE_LABELS)
+
+
+@bp.route("/accounts/password-requests", methods=["GET"])
+@login_required
+def password_requests():
+    from business import password_reset as pr
+    if g.user["role"] not in ADMIN_ROLES:
+        from flask import abort
+        abort(403)
+    conn = get_conn()
+    pending = pr.list_requests(conn, "PENDING")
+    done = pr.list_requests(conn, "DONE", 15)
+    conn.close()
+    for r in pending:
+        r["can_handle"] = bool(r.get("user_role")) and pr.can_handle(g.user["role"], r["user_role"])
+    return render_template("password_requests.html", pending=pending, done=done, issued=None)
+
+
+@bp.route("/accounts/password-requests/<int:rid>/issue", methods=["POST"])
+@login_required
+def password_request_issue(rid):
+    from business import password_reset as pr
+    if g.user["role"] not in ADMIN_ROLES:
+        from flask import abort
+        abort(403)
+    conn = get_conn()
+    try:
+        user, temp = pr.issue_temp_password(conn, rid, g.user)
+        conn.commit()
+    except AccountError as e:
+        conn.rollback(); conn.close()
+        flash(str(e))
+        return redirect("/accounts/password-requests")
+    login_id = q1(conn, "SELECT player_code FROM players WHERE user_id=?", (user["id"],))
+    conn.close()
+    issued = {"name": user["name"], "login": (login_id["player_code"] if login_id else (user.get("email") or user.get("phone"))),
+              "password": temp}
+    return render_template("password_requests.html", pending=[], done=[], issued=issued)
+
+
+@bp.route("/accounts/password-requests/<int:rid>/ignore", methods=["POST"])
+@login_required
+def password_request_ignore(rid):
+    from business import password_reset as pr
+    if g.user["role"] not in ADMIN_ROLES:
+        from flask import abort
+        abort(403)
+    conn = get_conn()
+    pr.ignore_request(conn, rid, g.user)
+    conn.commit(); conn.close()
+    return redirect("/accounts/password-requests")
 
 
 @bp.route("/accounts/parents/new", methods=["POST"])

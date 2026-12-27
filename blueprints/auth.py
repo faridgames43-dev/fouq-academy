@@ -42,6 +42,65 @@ def login():
     return render_template("login.html")
 
 
+@bp.route("/forgot-password", methods=["GET", "POST"])
+def forgot_password():
+    """طلب استعادة كلمة المرور: لا يكشف إن كان الحساب موجودًا ولا يرسل شيئًا تلقائيًا؛
+    الإدارة تستلم الطلب وتُصدر كلمة مؤقتة."""
+    from business import password_reset as pr
+    if request.method == "POST":
+        conn = get_conn()
+        try:
+            pr.create_request(conn, request.form.get("identifier", ""), request.form.get("contact", ""))
+            conn.commit()
+            conn.close()
+            return render_template("forgot_password.html", sent=True)
+        except AccountError as e:
+            conn.rollback(); conn.close()
+            return render_template("forgot_password.html", error=str(e))
+    return render_template("forgot_password.html")
+
+
+@bp.route("/recover-admin", methods=["GET", "POST"])
+def recover_admin():
+    """استعادة طارئة لحساب المدير العام: تعمل فقط إذا ضُبط متغير البيئة ADMIN_RECOVERY_KEY
+    في Render (يضعه مالك الموقع). بدونه الصفحة غير موجودة."""
+    import os, time, hmac
+    from werkzeug.exceptions import NotFound
+    key = os.environ.get("ADMIN_RECOVERY_KEY", "")
+    if len(key) < 8:
+        raise NotFound()
+    ip = request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[0].strip()
+    bucket = _RECOVERY_ATTEMPTS.setdefault(ip, [])
+    now = time.time()
+    bucket[:] = [t for t in bucket if now - t < 900]
+    if request.method == "POST":
+        if len(bucket) >= 5:
+            return render_template("recover_admin.html", error="محاولات كثيرة، انتظر 15 دقيقة"), 429
+        bucket.append(now)
+        email = request.form.get("email", "").strip().lower()
+        newpw = request.form.get("new_password", "")
+        if not hmac.compare_digest(request.form.get("key", "").encode(), key.encode()):
+            return render_template("recover_admin.html", error="مفتاح الاستعادة غير صحيح")
+        if len(newpw) < 8:
+            return render_template("recover_admin.html", error="كلمة المرور 8 أحرف على الأقل")
+        from business.accounts import hash_password
+        from business.audit import log as audit_log
+        conn = get_conn()
+        u = q1(conn, "SELECT * FROM users WHERE LOWER(email)=? AND role='SUPER_ADMIN'", (email,))
+        if not u:
+            conn.close()
+            return render_template("recover_admin.html", error="لا يوجد مدير عام بهذا البريد")
+        conn.execute("UPDATE users SET password_hash=?, active=1, must_reset_password=0 WHERE id=?",
+                     (hash_password(newpw), u["id"]))
+        audit_log(conn, u["id"], "ADMIN_RECOVERY", "users", u["id"], reason="استعادة طارئة عبر مفتاح الاستعادة")
+        conn.commit(); conn.close()
+        return render_template("recover_admin.html", done=True)
+    return render_template("recover_admin.html")
+
+
+_RECOVERY_ATTEMPTS = {}
+
+
 @bp.route("/logout")
 def logout():
     session.clear()
