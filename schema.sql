@@ -490,3 +490,14 @@ CREATE INDEX IF NOT EXISTS idx_ledger_player ON session_ledger(player_id);
 CREATE INDEX IF NOT EXISTS idx_attendance_player ON attendance(player_id);
 CREATE INDEX IF NOT EXISTS idx_attendance_session ON attendance(training_session_id);
 CREATE INDEX IF NOT EXISTS idx_training_sessions_date ON training_sessions(session_date);
+
+CREATE TABLE IF NOT EXISTS password_reset_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    identifier TEXT NOT NULL,
+    user_id INTEGER REFERENCES users(id),
+    contact TEXT,
+    status TEXT NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING','DONE','IGNORED')),
+    handled_by INTEGER REFERENCES users(id),
+    handled_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);

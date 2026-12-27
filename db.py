@@ -155,6 +155,16 @@ def migrate_db():
         feedback_note TEXT,
         UNIQUE(assignment_id, player_id)
     )""")
+    cur.execute("""CREATE TABLE IF NOT EXISTS password_reset_requests (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        identifier TEXT NOT NULL,
+        user_id INTEGER REFERENCES users(id),
+        contact TEXT,
+        status TEXT NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING','DONE','IGNORED')),
+        handled_by INTEGER REFERENCES users(id),
+        handled_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )""")
     # --- new columns on existing tables ---
     add_column("training_sessions", "player_of_session_id INTEGER REFERENCES players(id)")
     add_column("training_sessions", "session_note TEXT")
